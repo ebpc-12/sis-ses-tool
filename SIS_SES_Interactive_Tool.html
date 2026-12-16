@@ -768,6 +768,15 @@ function getLabel(score, n) {
   return 'Well Above Average';
 }
 
+// "Prefer not to say" is compared with both male and female norms.
+function showScoreLabels(ses, sis1, sis2, norm) {
+  Object.entries({ ses, sis1, sis2 }).forEach(([key, score]) => {
+    document.getElementById(key + 'Label').innerHTML = selectedGender === 'other'
+      ? `Male norms: ${getLabel(score, norms.male[key])}<br>Female norms: ${getLabel(score, norms.female[key])}`
+      : getLabel(score, norm[key]);
+  });
+}
+
 function calculateAndShowResults() {
   // Score: recode all except items 17 and 45, then sum
   let sesTot = 0, sis1Tot = 0, sis2Tot = 0;
@@ -787,10 +796,7 @@ function calculateAndShowResults() {
   document.getElementById('sis1Score').textContent = sis1Tot;
   document.getElementById('sis2Score').textContent = sis2Tot;
 
-  // Percentile labels (male norm used as baseline for 'other')
-  document.getElementById('sesLabel').textContent  = getLabel(sesTot,  norm.ses);
-  document.getElementById('sis1Label').textContent = getLabel(sis1Tot, norm.sis1);
-  document.getElementById('sis2Label').textContent = getLabel(sis2Tot, norm.sis2);
+  showScoreLabels(sesTot, sis1Tot, sis2Tot, norm);
 
   // Chart
   buildBarChart(sesTot, sis1Tot, sis2Tot, norm);
@@ -907,8 +913,7 @@ function buildInterpretation(ses, sis1, sis2, norm) {
     return 'well above average';
   }
 
-  function sesInterp(score, n) {
-    const lbl = zLabel(score, n);
+  function sesInterp(score, n, lbl = zLabel(score, n)) {
     const high = score > n.mean + n.sd;
     const low  = score < n.mean - n.sd;
     if (high) return `Your SES score is ${lbl}, indicating a relatively high propensity for sexual excitation. You tend to become sexually aroused readily across a wide variety of situations and stimuli — social, visual, tactile, and imaginative. High SES has been associated with greater sexual desire and satisfaction, and in some contexts with a higher likelihood of sexual risk-taking.`;
@@ -916,8 +921,7 @@ function buildInterpretation(ses, sis1, sis2, norm) {
     return `Your SES score is ${lbl}, reflecting a typical propensity for sexual excitation. You likely become aroused under a range of familiar conditions without particular difficulty, and without unusual impulsivity in sexual contexts.`;
   }
 
-  function sis1Interp(score, n) {
-    const lbl = zLabel(score, n);
+  function sis1Interp(score, n, lbl = zLabel(score, n)) {
     const high = score > n.mean + n.sd;
     const low  = score < n.mean - n.sd;
     if (high) return `Your SIS1 score is ${lbl}, suggesting a higher propensity for inhibition related to performance concerns. You may find that anxiety about sexual performance, partner satisfaction, or maintaining arousal can interfere with sexual response. High SIS1 has been associated with greater vulnerability to sexual difficulties such as arousal problems or erectile/lubrication concerns. This is one of the more clinically relevant dimensions to explore in sex therapy.`;
@@ -925,8 +929,7 @@ function buildInterpretation(ses, sis1, sis2, norm) {
     return `Your SIS1 score is ${lbl}. Performance-related concerns have a typical level of influence on your sexual response — enough to occasionally interfere, but not at a level that would generally create significant difficulty.`;
   }
 
-  function sis2Interp(score, n) {
-    const lbl = zLabel(score, n);
+  function sis2Interp(score, n, lbl = zLabel(score, n)) {
     const high = score > n.mean + n.sd;
     const low  = score < n.mean - n.sd;
     if (high) return `Your SIS2 score is ${lbl}, indicating a high sensitivity to situational and consequence-related inhibitors. Concerns such as risk of STIs, unwanted pregnancy, being heard or seen, or the possibility of harming a partner significantly dampen your arousal. High SIS2 is generally considered protective — associated with safer sexual behavior — but at very high levels may limit sexual spontaneity or enjoyment.`;
@@ -934,10 +937,31 @@ function buildInterpretation(ses, sis1, sis2, norm) {
     return `Your SIS2 score is ${lbl}. External situational factors — such as risk awareness or privacy concerns — have a typical moderating effect on your arousal, neither overwhelming your sexual response nor leaving you particularly unconcerned about consequences.`;
   }
 
+  function band(score, n) {
+    if (score > n.mean + n.sd) return 'high';
+    if (score < n.mean - n.sd) return 'low';
+    return 'typical';
+  }
+
+  function interpret(key, abbr, interp, score) {
+    if (selectedGender !== 'other') return interp(score, norm[key]);
+
+    const m = norms.male[key], f = norms.female[key];
+    if (band(score, m) === band(score, f)) {
+      const mLbl = zLabel(score, m), fLbl = zLabel(score, f);
+      return interp(score, m, mLbl === fLbl
+        ? `${mLbl} compared with both male and female norms`
+        : `${mLbl} compared with male norms and ${fLbl} compared with female norms`);
+    }
+    return `Your ${abbr} score reads differently depending on the comparison group.
+      <br><br><strong>Compared with male norms:</strong> ${interp(score, m)}
+      <br><br><strong>Compared with female norms:</strong> ${interp(score, f)}`;
+  }
+
   const blocks = [
-    { cls:'ses',  title:'SES — Sexual Excitation Scale', badge:`Score: ${ses}`, text: sesInterp(ses, norm.ses) },
-    { cls:'sis1', title:'SIS1 — Inhibition: Performance Failure', badge:`Score: ${sis1}`, text: sis1Interp(sis1, norm.sis1) },
-    { cls:'sis2', title:'SIS2 — Inhibition: Consequences', badge:`Score: ${sis2}`, text: sis2Interp(sis2, norm.sis2) },
+    { cls:'ses',  title:'SES — Sexual Excitation Scale', badge:`Score: ${ses}`, text: interpret('ses', 'SES', sesInterp, ses) },
+    { cls:'sis1', title:'SIS1 — Inhibition: Performance Failure', badge:`Score: ${sis1}`, text: interpret('sis1', 'SIS1', sis1Interp, sis1) },
+    { cls:'sis2', title:'SIS2 — Inhibition: Consequences', badge:`Score: ${sis2}`, text: interpret('sis2', 'SIS2', sis2Interp, sis2) },
   ];
 
   blocks.forEach(b => {
@@ -990,9 +1014,7 @@ function resetAll() {
   document.getElementById('sesScore').textContent  = s.ses;
   document.getElementById('sis1Score').textContent = s.sis1;
   document.getElementById('sis2Score').textContent = s.sis2;
-  document.getElementById('sesLabel').textContent  = getLabel(s.ses,  norm.ses);
-  document.getElementById('sis1Label').textContent = getLabel(s.sis1, norm.sis1);
-  document.getElementById('sis2Label').textContent = getLabel(s.sis2, norm.sis2);
+  showScoreLabels(s.ses, s.sis1, s.sis2, norm);
 
   buildBarChart(s.ses, s.sis1, s.sis2, norm);
   buildInterpretation(s.ses, s.sis1, s.sis2, norm);
