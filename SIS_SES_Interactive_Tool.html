@@ -206,6 +206,7 @@
 
   .submit-bar .answered-count { font-size: 13px; color: var(--muted); }
   .submit-bar .answered-count strong { color: var(--ink); }
+  .submit-bar .missing-msg { color: #9b1c1c; font-weight: 500; }
 
   .btn-submit {
     padding: 12px 32px;
@@ -527,6 +528,8 @@
 
     <p>Please read each statement and indicate your most likely reaction — even if it depends on circumstances.</p>
     <p>When you see words like <em>"sexually aroused"</em> or <em>"aroused,"</em> these refer to feelings of sexual excitement, being stimulated, or "turned on."</p>
+    <p>If a statement doesn't apply to you, choose the answer you would give if it did.</p>
+    <p>Don't think too long before answering. Give your first reaction.</p>
     <p>There are no right or wrong answers. Please respond as honestly as you can.</p>
 
     <p style="font-size:13px; color:var(--muted);">Takes approximately 10 minutes. Select a response for each item before submitting.</p>
@@ -563,7 +566,7 @@
   <div id="questionsList"></div>
 
   <div class="submit-bar">
-    <div class="answered-count"><strong id="answeredCount">0</strong> of 45 answered</div>
+    <div class="answered-count"><strong id="answeredCount">0</strong> of 45 answered<div class="missing-msg" id="missingMsg" role="alert"></div></div>
     <button class="btn-submit" onclick="submitQuestionnaire()">Calculate Results →</button>
   </div>
 </div>
@@ -597,6 +600,13 @@
       <div class="score-range">Range: 11–44</div>
       <div class="percentile-label" id="sis2Label">—</div>
     </div>
+  </div>
+
+  <div class="chart-section">
+    <h3>How to Read Your Scores</h3>
+    <p class="interp-text">Your scores are compared with those of about 2,000 college undergraduates in a published study (Carpenter et al., 2008), using the averages for men, women, or both, depending on your choice at the start.</p>
+    <p class="interp-text" style="margin-top:10px;">About two-thirds of people fall in the "typical range," which means within 1 standard deviation (SD) of the average. SD is a measure of how spread out people's scores are. "Higher than most" and "lower than most" mean more than 1 SD from the average. "Much higher" and "much lower" mean more than 2 SDs, a general testing convention that marks roughly the top and bottom 2–3% of people.</p>
+    <p class="interp-text" style="margin-top:10px;">These bands only describe where your scores fall relative to other people. They are not diagnoses, and they are not published SIS/SES cutoffs.</p>
   </div>
 
   <div class="chart-section">
@@ -699,8 +709,10 @@ function selectGender(g, btn) {
 }
 
 function startQuestionnaire() {
+  document.getElementById('missingMsg').textContent = '';
   showScreen('questionnaire');
   buildQuestions();
+  updateProgress();
 }
 
 function buildQuestions() {
@@ -741,11 +753,13 @@ function updateProgress() {
   document.getElementById('answeredCount').textContent = count;
   document.getElementById('progressText').textContent = `${count} of 45`;
   document.getElementById('progressBar').style.width = `${(count/45)*100}%`;
+  if (count === items.length) document.getElementById('missingMsg').textContent = '';
 }
 
 function submitQuestionnaire() {
   const missing = items.filter(i => !responses[i.n]);
   if (missing.length > 0) {
+    document.getElementById('missingMsg').textContent = 'Please answer all items.';
     missing.forEach(i => {
       const card = document.getElementById(`card-${i.n}`);
       card.classList.add('unanswered');
@@ -759,14 +773,18 @@ function submitQuestionnaire() {
 
 function recode(val) { return 5 - val; }
 
-function getLabel(score, n) {
+// The only place score cutoffs are set. Labels and descriptions both use it.
+// These are general SD-based bands, not published SIS/SES cutoffs.
+function getBand(score, n) {
   const z = (score - n.mean) / n.sd;
-  if (z < -1.5) return 'Well Below Average';
-  if (z < -0.75) return 'Below Average';
-  if (z <= 0.75) return 'Average';
-  if (z <= 1.5) return 'Above Average';
-  return 'Well Above Average';
+  if (z < -2) return { label: 'Much lower than most',  phrase: 'much lower than most',  level: 'low' };
+  if (z < -1) return { label: 'Lower than most',       phrase: 'lower than most',       level: 'low' };
+  if (z <= 1) return { label: 'Typical range',         phrase: 'in the typical range',  level: 'typical' };
+  if (z <= 2) return { label: 'Higher than most',      phrase: 'higher than most',      level: 'high' };
+  return       { label: 'Much higher than most', phrase: 'much higher than most', level: 'high' };
 }
+
+function getLabel(score, n) { return getBand(score, n).label; }
 
 // "Prefer not to say" is compared with both male and female norms.
 function showScoreLabels(ses, sis1, sis2, norm) {
@@ -904,44 +922,30 @@ function buildInterpretation(ses, sis1, sis2, norm) {
   const container = document.getElementById('interpretationBlocks');
   container.innerHTML = '';
 
-  function zLabel(score, n) {
-    const z = (score - n.mean) / n.sd;
-    if (z < -1.5) return 'well below average';
-    if (z < -0.75) return 'below average';
-    if (z <= 0.75) return 'in the average range';
-    if (z <= 1.5) return 'above average';
-    return 'well above average';
-  }
+  function zLabel(score, n) { return getBand(score, n).phrase; }
 
   function sesInterp(score, n, lbl = zLabel(score, n)) {
-    const high = score > n.mean + n.sd;
-    const low  = score < n.mean - n.sd;
-    if (high) return `Your SES score is ${lbl}, indicating a relatively high propensity for sexual excitation. You tend to become sexually aroused readily across a wide variety of situations and stimuli — social, visual, tactile, and imaginative. High SES has been associated with greater sexual desire and satisfaction, and in some contexts with a higher likelihood of sexual risk-taking.`;
-    if (low)  return `Your SES score is ${lbl}, suggesting a lower propensity for sexual excitation. You may find that sexual arousal requires more specific or particular conditions. This is not inherently problematic, but may be worth exploring in the context of desire, attraction, and relationship dynamics.`;
+    const level = getBand(score, n).level;
+    if (level === 'high') return `Your SES score is ${lbl}, indicating a relatively high propensity for sexual excitation. You tend to become sexually aroused readily across a wide variety of situations and stimuli — social, visual, tactile, and imaginative. High SES has been associated with greater sexual desire and satisfaction, and in some contexts with a higher likelihood of sexual risk-taking.`;
+    if (level === 'low')  return `Your SES score is ${lbl}, suggesting a lower propensity for sexual excitation. You may find that sexual arousal requires more specific or particular conditions. This is not inherently problematic, but may be worth exploring in the context of desire, attraction, and relationship dynamics.`;
     return `Your SES score is ${lbl}, reflecting a typical propensity for sexual excitation. You likely become aroused under a range of familiar conditions without particular difficulty, and without unusual impulsivity in sexual contexts.`;
   }
 
   function sis1Interp(score, n, lbl = zLabel(score, n)) {
-    const high = score > n.mean + n.sd;
-    const low  = score < n.mean - n.sd;
-    if (high) return `Your SIS1 score is ${lbl}, suggesting a higher propensity for inhibition related to performance concerns. You may find that anxiety about sexual performance, partner satisfaction, or maintaining arousal can interfere with sexual response. High SIS1 has been associated with greater vulnerability to sexual difficulties such as arousal problems or erectile/lubrication concerns. This is one of the more clinically relevant dimensions to explore in sex therapy.`;
-    if (low)  return `Your SIS1 score is ${lbl}, indicating that performance-related concerns are unlikely to significantly inhibit your sexual response. You tend to remain aroused even when distracted or self-focused during sex.`;
+    const level = getBand(score, n).level;
+    if (level === 'high') return `Your SIS1 score is ${lbl}, suggesting a higher propensity for inhibition related to performance concerns. You may find that anxiety about sexual performance, partner satisfaction, or maintaining arousal can interfere with sexual response. High SIS1 has been associated with greater vulnerability to sexual difficulties such as arousal problems or erectile/lubrication concerns. This is one of the more clinically relevant dimensions to explore in sex therapy.`;
+    if (level === 'low')  return `Your SIS1 score is ${lbl}, indicating that performance-related concerns are unlikely to significantly inhibit your sexual response. You tend to remain aroused even when distracted or self-focused during sex.`;
     return `Your SIS1 score is ${lbl}. Performance-related concerns have a typical level of influence on your sexual response — enough to occasionally interfere, but not at a level that would generally create significant difficulty.`;
   }
 
   function sis2Interp(score, n, lbl = zLabel(score, n)) {
-    const high = score > n.mean + n.sd;
-    const low  = score < n.mean - n.sd;
-    if (high) return `Your SIS2 score is ${lbl}, indicating a high sensitivity to situational and consequence-related inhibitors. Concerns such as risk of STIs, unwanted pregnancy, being heard or seen, or the possibility of harming a partner significantly dampen your arousal. High SIS2 is generally considered protective — associated with safer sexual behavior — but at very high levels may limit sexual spontaneity or enjoyment.`;
-    if (low)  return `Your SIS2 score is ${lbl}, suggesting that external risks or consequences have relatively little inhibitory effect on your arousal. While this may reflect healthy sexual confidence, research links very low SIS2 scores with greater engagement in sexual risk-taking. This may be a useful area for clinical conversation.`;
+    const level = getBand(score, n).level;
+    if (level === 'high') return `Your SIS2 score is ${lbl}, indicating a high sensitivity to situational and consequence-related inhibitors. Concerns such as risk of STIs, unwanted pregnancy, being heard or seen, or the possibility of harming a partner significantly dampen your arousal. High SIS2 is generally considered protective — associated with safer sexual behavior — but at very high levels may limit sexual spontaneity or enjoyment.`;
+    if (level === 'low')  return `Your SIS2 score is ${lbl}, suggesting that external risks or consequences have relatively little inhibitory effect on your arousal. While this may reflect healthy sexual confidence, research links very low SIS2 scores with greater engagement in sexual risk-taking. This may be a useful area for clinical conversation.`;
     return `Your SIS2 score is ${lbl}. External situational factors — such as risk awareness or privacy concerns — have a typical moderating effect on your arousal, neither overwhelming your sexual response nor leaving you particularly unconcerned about consequences.`;
   }
 
-  function band(score, n) {
-    if (score > n.mean + n.sd) return 'high';
-    if (score < n.mean - n.sd) return 'low';
-    return 'typical';
-  }
+  function band(score, n) { return getBand(score, n).level; }
 
   function interpret(key, abbr, interp, score) {
     if (selectedGender !== 'other') return interp(score, norm[key]);
